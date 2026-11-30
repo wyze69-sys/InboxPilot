@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { getGoogleLoginURL } from "../services/auth.js";
 
 export default function Login() {
@@ -11,6 +12,9 @@ export default function Login() {
         </a>
         <p className="login-note">
           Read-only access — InboxPilot will never send emails on your behalf.
+        </p>
+        <p className="login-note">
+          <Link to="/privacy">Privacy Policy</Link> · <Link to="/terms">Terms of Service</Link>
         </p>
       </div>
     </div>
