@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "test": "node --test test/gmail-text.test.js test/summary-service.test.js test/task-service.test.js test/gemini-service.test.js test/security-helpers.test.js"
+    "test": "node --test test/gmail-text.test.js test/summary-service.test.js test/task-service.test.js test/gemini-service.test.js test/security-helpers.test.js test/auth-transport.test.js"
   },
   "keywords": [],
   "author": "",

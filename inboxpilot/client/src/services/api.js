@@ -1,29 +1,24 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 
 /**
- * Wrapper around fetch that injects the JWT token and handles errors.
+ * Wrapper around fetch that sends session cookies and handles errors.
  */
 async function apiFetch(endpoint, options = {}) {
-  const token = localStorage.getItem("token");
-
   const headers = {
     "Content-Type": "application/json",
     ...options.headers,
   };
 
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
   const res = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
+    credentials: "include",
     headers,
   });
 
   if (res.status === 401) {
-    // Token expired or invalid — clear and redirect to login
-    localStorage.removeItem("token");
-    window.location.href = "/login";
+    if (!window.location.pathname.startsWith("/auth/exchange")) {
+      window.location.href = "/login";
+    }
     throw new Error("Unauthorized");
   }
 

@@ -1,28 +1,38 @@
 import { useState, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { captureTokenFromURL, isAuthenticated } from "./services/auth.js";
+import { fetchCurrentUser } from "./services/auth.js";
 import Login from "./pages/Login.jsx";
+import AuthExchange from "./pages/AuthExchange.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import EmailDetail from "./pages/EmailDetail.jsx";
 import Tasks from "./pages/Tasks.jsx";
 
-/**
- * Capture token from URL ONCE at module load time, before React renders.
- * This guarantees the token is in localStorage before any ProtectedRoute
- * checks isAuthenticated(). Runs exactly once on fresh page load.
- */
-const tokenCaptured = captureTokenFromURL();
-if (tokenCaptured) {
-  console.log("[App] Token captured from URL at module init");
-} else {
-  console.log("[App] No token in URL at module init");
-}
-
 function ProtectedRoute({ children }) {
-  if (!isAuthenticated()) {
-    console.log("[App] ProtectedRoute: no token, redirecting to /login");
+  const [status, setStatus] = useState("checking");
+
+  useEffect(() => {
+    let active = true;
+    fetchCurrentUser()
+      .then(() => {
+        if (active) setStatus("authenticated");
+      })
+      .catch(() => {
+        if (active) setStatus("unauthenticated");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (status === "checking") {
+    return <div className="dashboard-loading">Loading...</div>;
+  }
+
+  if (status === "unauthenticated") {
     return <Navigate to="/login" replace />;
   }
+
   return children;
 }
 
@@ -31,6 +41,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/auth/exchange" element={<AuthExchange />} />
         <Route
           path="/dashboard"
           element={

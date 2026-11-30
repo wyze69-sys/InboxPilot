@@ -1,16 +1,6 @@
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { isAuthenticated, getGoogleLoginURL } from "../services/auth.js";
+import { getGoogleLoginURL } from "../services/auth.js";
 
 export default function Login() {
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    if (isAuthenticated()) {
-      navigate("/dashboard", { replace: true });
-    }
-  }, [navigate]);
-
   return (
     <div className="login-page">
       <div className="login-card">

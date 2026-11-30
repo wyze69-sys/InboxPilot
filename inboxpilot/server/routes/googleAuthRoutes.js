@@ -3,6 +3,8 @@ const { google } = require("googleapis");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const { generateState, verifyState } = require("../utils/oauthState");
+const { loginCodes } = require("../utils/loginCodes");
+const { authCookieOptions } = require("../utils/authCookie");
 
 const router = express.Router();
 
@@ -107,9 +109,32 @@ router.get("/google/callback", async (req, res) => {
     );
     console.log("[OAuth Callback] User saved/updated:", user.email, "ID:", user._id);
 
-    // Issue JWT for frontend authentication
+    // Issue single-use login code and redirect to frontend exchange route
+    const loginCode = loginCodes.issue(user._id);
+    const redirectUrl = `${clientUrl}/auth/exchange?code=${loginCode}&gmail=connected`;
+    console.log("[OAuth Callback] Redirecting to:", clientUrl + "/auth/exchange?code=<code>&gmail=connected");
+    res.redirect(redirectUrl);
+  } catch (error) {
+    console.error("[OAuth Callback] Error:", error.message);
+    res.redirect(`${clientUrl}/login?error=oauth_failed`);
+  }
+});
+
+// Exchange single-use login code for an httpOnly auth_token cookie
+router.post("/exchange", async (req, res) => {
+  try {
+    const { code } = req.body || {};
+    const userId = loginCodes.consume(code);
+    if (!userId) {
+      return res.status(401).json({ error: "Invalid or expired login code." });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(401).json({ error: "Invalid or expired login code." });
+    }
+
     if (!process.env.JWT_SECRET) {
-      console.error("[OAuth Callback] JWT_SECRET is not set! Cannot sign token.");
       throw new Error("JWT_SECRET is not configured");
     }
 
@@ -121,18 +146,23 @@ router.get("/google/callback", async (req, res) => {
     const token = jwt.sign(jwtPayload, process.env.JWT_SECRET, {
       expiresIn: process.env.JWT_EXPIRES_IN || "7d",
     });
-    console.log("[OAuth Callback] JWT issued, length:", token.length);
 
-    // Redirect to frontend with JWT token
-    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
-    const redirectUrl = `${clientUrl}/dashboard?token=${token}&gmail=connected`;
-    console.log("[OAuth Callback] Redirecting to:", clientUrl + "/dashboard?token=<jwt>&gmail=connected");
-    res.redirect(redirectUrl);
+    res.cookie("auth_token", token, {
+      ...authCookieOptions(req),
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    res.json({ ok: true });
   } catch (error) {
-    console.error("[OAuth Callback] Error:", error.message);
-    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
-    res.redirect(`${clientUrl}/login?error=oauth_failed`);
+    console.error("[Auth Exchange] Error:", error.message);
+    res.status(500).json({ error: "Authentication exchange failed." });
   }
+});
+
+// Clear the httpOnly auth_token cookie
+router.post("/logout", (req, res) => {
+  res.clearCookie("auth_token", authCookieOptions(req));
+  res.json({ ok: true });
 });
 
 module.exports = router;
