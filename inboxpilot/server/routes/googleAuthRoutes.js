@@ -2,6 +2,7 @@ const express = require("express");
 const { google } = require("googleapis");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { generateState, verifyState } = require("../utils/oauthState");
 
 const router = express.Router();
 
@@ -32,11 +33,21 @@ router.get("/google", (req, res) => {
       process.env.GMAIL_SCOPES ||
         "https://www.googleapis.com/auth/gmail.readonly",
     ];
+    const state = generateState();
+
+    res.cookie("oauth_state", state, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: req.secure,
+      path: "/api/auth",
+      maxAge: 10 * 60 * 1000,
+    });
 
     const url = oauth2Client.generateAuthUrl({
       access_type: "offline",
       prompt: "consent",
       scope: scopes,
+      state,
     });
 
     res.redirect(url);
@@ -49,6 +60,13 @@ router.get("/google", (req, res) => {
 // Google OAuth callback - exchange code, save user & tokens, issue JWT
 router.get("/google/callback", async (req, res) => {
   console.log("[OAuth Callback] Reached. Code present:", Boolean(req.query.code));
+  const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+
+  if (!verifyState(req.query.state, req.cookies?.oauth_state)) {
+    res.clearCookie("oauth_state", { path: "/api/auth" });
+    return res.redirect(`${clientUrl}/login?error=oauth_state_mismatch`);
+  }
+  res.clearCookie("oauth_state", { path: "/api/auth" });
 
   try {
     const { code } = req.query;

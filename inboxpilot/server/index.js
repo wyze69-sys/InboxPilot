@@ -1,6 +1,7 @@
 const path = require("path");
 const express = require("express");
 const cors = require("cors");
+const cookieParser = require("cookie-parser");
 const dotenv = require("dotenv");
 
 // Load .env for local dev. On Render, env vars are set via dashboard.
@@ -15,6 +16,7 @@ const authenticate = require("./middleware/auth");
 const { getMe } = require("./controllers/authController");
 
 const app = express();
+app.set("trust proxy", 1);
 const port = process.env.PORT || 5000;
 const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
 
@@ -34,6 +36,7 @@ app.use(
   })
 );
 app.use(express.json());
+app.use(cookieParser());
 
 // Routes
 app.use("/api/auth", googleAuthRoutes);
