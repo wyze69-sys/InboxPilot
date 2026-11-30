@@ -236,6 +236,10 @@ Render free instances spin down after 15 minutes of inactivity. First request af
 
 Single emails are fetched from Gmail in raw RFC 2822 format and parsed with `mailparser` so transfer encodings, charsets, and HTML entities are handled properly.
 
+### Persistent AI summaries
+
+AI summaries are stored per user in MongoDB and reused on later opens instead of calling the AI again.
+
 ## Reference Document
 
 The full project specification is in:

@@ -1,20 +1,26 @@
 const { fetchEmailById } = require("../services/gmailService");
 const { summarizeEmail, extractTasks, suggestReply } = require("../services/geminiService");
+const { getOrCreateSummary } = require("../services/summaryService");
 
 /**
  * POST /api/ai/summarize/:emailId
- * Fetches the email from Gmail using stored tokens, sends body to Gemini for summarization.
+ * Returns a saved per-user summary or fetches email, summarizes via Gemini, and persists it.
  */
 async function summarize(req, res) {
   try {
     const { emailId } = req.params;
-    const email = await fetchEmailById(req.user, emailId);
+    const result = await getOrCreateSummary(req.user._id, emailId, async () => {
+      const email = await fetchEmailById(req.user, emailId);
+      if (!email || !email.body) {
+        return null;
+      }
+      return summarizeEmail(email.body, email.subject);
+    });
 
-    if (!email || !email.body) {
+    if (!result) {
       return res.status(400).json({ error: "Email has no body content to summarize." });
     }
 
-    const result = await summarizeEmail(email.body, email.subject);
     res.json(result);
   } catch (error) {
     console.error("AI summarize error:", error.message);
