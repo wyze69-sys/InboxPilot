@@ -4,6 +4,7 @@ import { captureTokenFromURL, isAuthenticated } from "./services/auth.js";
 import Login from "./pages/Login.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import EmailDetail from "./pages/EmailDetail.jsx";
+import Tasks from "./pages/Tasks.jsx";
 
 /**
  * Capture token from URL ONCE at module load time, before React renders.
@@ -43,6 +44,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <EmailDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/tasks"
+          element={
+            <ProtectedRoute>
+              <Tasks />
             </ProtectedRoute>
           }
         />

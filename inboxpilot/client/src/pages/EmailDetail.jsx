@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { fetchEmailById } from "../services/emails.js";
 import { summarizeEmail, extractTasks, suggestReply } from "../services/ai.js";
+import { setTaskDone } from "../services/tasks.js";
 
 export default function EmailDetail() {
   const { id } = useParams();
@@ -63,6 +64,19 @@ export default function EmailDetail() {
       setTasksError(err.message);
     } finally {
       setTasksLoading(false);
+    }
+  }
+
+  async function handleToggleTaskDone(task) {
+    setTasksError(null);
+    try {
+      const updated = await setTaskDone(task.id, !task.done);
+      setTasks((prev) => ({
+        ...prev,
+        tasks: (prev?.tasks || []).map((t) => (t.id === updated.id ? updated : t)),
+      }));
+    } catch (err) {
+      setTasksError(err.message);
     }
   }
 
@@ -211,15 +225,23 @@ export default function EmailDetail() {
               <table className="ai-tasks-table">
                 <thead>
                   <tr>
+                    <th>Done</th>
                     <th>Task</th>
                     <th>Deadline</th>
                     <th>Priority</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {tasks.tasks.map((t, i) => (
-                    <tr key={i}>
-                      <td>{t.task}</td>
+                  {tasks.tasks.map((t) => (
+                    <tr key={t.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(t.done)}
+                          onChange={() => handleToggleTaskDone(t)}
+                        />
+                      </td>
+                      <td className={t.done ? "task-done" : ""}>{t.title}</td>
                       <td>{t.deadline || "—"}</td>
                       <td>
                         <span className={`priority-badge priority-${t.priority}`}>

@@ -1,6 +1,7 @@
 const { fetchEmailById } = require("../services/gmailService");
 const { summarizeEmail, extractTasks, suggestReply } = require("../services/geminiService");
 const { getOrCreateSummary } = require("../services/summaryService");
+const { getOrCreateTasks } = require("../services/taskService");
 
 /**
  * POST /api/ai/summarize/:emailId
@@ -30,19 +31,24 @@ async function summarize(req, res) {
 
 /**
  * POST /api/ai/extract-tasks/:emailId
- * Fetches the email from Gmail using stored tokens, sends body to Gemini for task extraction.
+ * Returns saved per-user tasks or fetches email, extracts tasks via Gemini, and persists them.
  */
 async function extractTasksFromEmail(req, res) {
   try {
     const { emailId } = req.params;
-    const email = await fetchEmailById(req.user, emailId);
+    const tasks = await getOrCreateTasks(req.user._id, emailId, async () => {
+      const email = await fetchEmailById(req.user, emailId);
+      if (!email || !email.body) {
+        return null;
+      }
+      return extractTasks(email.body, email.subject);
+    });
 
-    if (!email || !email.body) {
+    if (tasks === null) {
       return res.status(400).json({ error: "Email has no body content to extract tasks from." });
     }
 
-    const result = await extractTasks(email.body, email.subject);
-    res.json(result);
+    res.json({ tasks });
   } catch (error) {
     console.error("AI extract-tasks error:", error.message);
     handleAIError(error, res);

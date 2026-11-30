@@ -10,7 +10,7 @@ export async function summarizeEmail(emailId) {
 
 /**
  * Extract tasks from an email via AI.
- * Returns: { tasks: [{ task, deadline, priority }] }
+ * Returns: { tasks: [{ id, title, deadline, priority, done, gmailMessageId, createdAt }] }
  */
 export async function extractTasks(emailId) {
   return apiFetch(`/ai/extract-tasks/${emailId}`, { method: "POST" });

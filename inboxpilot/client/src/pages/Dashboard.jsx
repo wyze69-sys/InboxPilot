@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { fetchCurrentUser, logout, getGoogleLoginURL } from "../services/auth.js";
 import { fetchEmails } from "../services/emails.js";
 import EmailList from "../components/EmailList.jsx";
@@ -91,6 +91,9 @@ export default function Dashboard() {
           <h1>InboxPilot</h1>
         </div>
         <div className="header-right">
+          <Link to="/tasks" className="btn-nav-tasks">
+            My Tasks
+          </Link>
           {user && (
             <div className="user-info">
               {user.picture && (
