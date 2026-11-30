@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test test/gmail-text.test.js"
   },
   "keywords": [],
   "author": "",
@@ -19,7 +19,9 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "googleapis": "^171.4.0",
+    "html-to-text": "^10.0.1",
     "jsonwebtoken": "^9.0.3",
+    "mailparser": "^3.15.0",
     "mongoose": "^9.6.2"
   },
   "devDependencies": {

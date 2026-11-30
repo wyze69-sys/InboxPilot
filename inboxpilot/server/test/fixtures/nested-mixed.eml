@@ -1,0 +1,32 @@
+From: Sender <sender@example.com>
+To: Recipient <recipient@example.com>
+Subject: Project update with attachment
+Date: Thu, 18 Jan 2024 11:45:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed-outer"
+
+--mixed-outer
+Content-Type: multipart/alternative; boundary="alt-inner"
+
+--alt-inner
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+PRIMARY_BODY_MARKER: Please review the quarterly summary.
+
+--alt-inner
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: 7bit
+
+<p>PRIMARY_BODY_MARKER: Please review the quarterly summary.</p>
+
+--alt-inner--
+
+--mixed-outer
+Content-Type: text/plain; charset=UTF-8; name="notes.txt"
+Content-Disposition: attachment; filename="notes.txt"
+Content-Transfer-Encoding: 7bit
+
+ATTACHMENT_MARKER: This text belongs only to the attachment.
+
+--mixed-outer--

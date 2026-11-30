@@ -82,6 +82,13 @@ node index.js
 
 The backend starts on `http://localhost:5000` by default.
 
+### Run Server Tests
+
+```bash
+cd inboxpilot/server
+npm test
+```
+
 ### Run the Frontend
 
 ```bash
@@ -225,6 +232,10 @@ Render free instances spin down after 15 minutes of inactivity. First request af
 - Put backend code under `inboxpilot/server`.
 - Keep integration logic inside `server/services` so controllers stay simple.
 - Update `.kiro/steering/project-context.md` when major architecture decisions change.
+
+### Email text extraction
+
+Single emails are fetched from Gmail in raw RFC 2822 format and parsed with `mailparser` so transfer encodings, charsets, and HTML entities are handled properly.
 
 ## Reference Document
 

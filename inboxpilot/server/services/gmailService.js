@@ -1,4 +1,8 @@
 const { google } = require("googleapis");
+const { simpleParser } = require("mailparser");
+const { convert: convertHtml } = require("html-to-text");
+
+const MAX_RAW_SIZE_BYTES = 10_000_000;
 
 /**
  * Creates an authenticated OAuth2 client from stored user tokens.
@@ -90,10 +94,16 @@ async function fetchEmailById(user, messageId) {
   const res = await gmail.users.messages.get({
     userId: "me",
     id: messageId,
-    format: "full",
+    format: "raw",
   });
 
-  return parseFullMessage(res.data);
+  const { id, threadId, labelIds, sizeEstimate, raw } = res.data;
+
+  if (sizeEstimate > MAX_RAW_SIZE_BYTES) {
+    return buildEmptyMessage({ id, threadId, labelIds });
+  }
+
+  return parseRawMessage(raw, { id, threadId, labelIds });
 }
 
 /**
@@ -118,89 +128,64 @@ function parseMessage(message) {
 }
 
 /**
- * Parse full message including body content.
+ * Build an empty-body email object preserving metadata.
  */
-function parseFullMessage(message) {
-  const base = parseMessage(message);
-  base.body = extractBody(message.payload);
-  return base;
+function buildEmptyMessage(meta = {}) {
+  const labelIds = meta.labelIds || [];
+  return {
+    id: meta.id,
+    threadId: meta.threadId,
+    snippet: "",
+    from: "",
+    to: "",
+    subject: "",
+    date: "",
+    labelIds,
+    isUnread: labelIds.includes("UNREAD"),
+    body: "",
+  };
 }
 
 /**
- * Extract email body text from message payload.
- * Prefers text/plain, falls back to text/html.
+ * Format a parsed mailparser address object or array into display text.
  */
-function extractBody(payload) {
-  if (!payload) return "";
-
-  // Direct body on payload
-  if (payload.body && payload.body.data) {
-    return decodeBody(payload.body.data, payload.mimeType);
+function formatAddress(addr) {
+  if (!addr) return "";
+  if (Array.isArray(addr)) {
+    return addr.map((item) => item.text).filter(Boolean).join(", ");
   }
-
-  // Multipart - search parts recursively
-  if (payload.parts) {
-    // Prefer plain text
-    const plainPart = findPart(payload.parts, "text/plain");
-    if (plainPart && plainPart.body && plainPart.body.data) {
-      return decodeBody(plainPart.body.data, plainPart.mimeType);
-    }
-
-    // Fallback to HTML
-    const htmlPart = findPart(payload.parts, "text/html");
-    if (htmlPart && htmlPart.body && htmlPart.body.data) {
-      return decodeBody(htmlPart.body.data, htmlPart.mimeType);
-    }
-
-    // Check nested parts
-    for (const part of payload.parts) {
-      if (part.parts) {
-        const nested = extractBody(part);
-        if (nested) return nested;
-      }
-    }
-  }
-
-  return "";
+  return addr.text || "";
 }
 
-function findPart(parts, mimeType) {
-  for (const part of parts) {
-    if (part.mimeType === mimeType) return part;
-    if (part.parts) {
-      const nested = findPart(part.parts, mimeType);
-      if (nested) return nested;
-    }
+/**
+ * Parse a base64url-encoded raw RFC 2822 message into the email detail shape.
+ * @param {String} raw - Base64url raw message from Gmail API
+ * @param {Object} meta - { id, threadId, labelIds }
+ * @returns {Promise<Object>} Parsed email with decoded plain-text body
+ */
+async function parseRawMessage(raw, meta = {}) {
+  if (!raw || (meta.sizeEstimate && meta.sizeEstimate > MAX_RAW_SIZE_BYTES)) {
+    return buildEmptyMessage(meta);
   }
-  return null;
+
+  const parsed = await simpleParser(Buffer.from(raw, "base64url"));
+  const labelIds = meta.labelIds || [];
+  const dateLine = parsed.headerLines?.find((h) => h.key === "date")?.line || "";
+  const date = dateLine.replace(/^date:\s*/i, "").replace(/\r?\n[ \t]+/g, " ").trim();
+  const rawBody = parsed.text || (parsed.html ? convertHtml(parsed.html) : "");
+
+  return {
+    id: meta.id,
+    threadId: meta.threadId,
+    snippet: "",
+    from: formatAddress(parsed.from),
+    to: formatAddress(parsed.to),
+    subject: parsed.subject || "",
+    date,
+    labelIds,
+    isUnread: labelIds.includes("UNREAD"),
+    body: rawBody.trim(),
+  };
 }
 
-function decodeBody(data, mimeType = "") {
-  const decoded = Buffer.from(data, "base64url").toString("utf8");
-  if (mimeType.toLowerCase() === "text/html") {
-    return htmlToText(decoded);
-  }
-  return decoded.trim();
-}
-
-function htmlToText(html) {
-  return html
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|section|article|li|tr|h[1-6])>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/\r/g, "")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n\s+/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-module.exports = { fetchEmails, fetchEmailById };
+module.exports = { fetchEmails, fetchEmailById, parseRawMessage };

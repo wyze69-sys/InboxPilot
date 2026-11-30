@@ -1,0 +1,9 @@
+From: Teammate <team@example.com>
+To: Dev <dev@example.com>
+Subject: Literal plain text
+Date: Fri, 19 Jan 2024 16:20:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Launch ready 🚀 Keep A=B &amp; untouched.
