@@ -2,6 +2,8 @@
 
 InboxPilot is a full-stack university SaaS project for helping users manage Gmail messages with AI. Users can register, log in, connect Gmail through Google OAuth, view recent emails, summarize selected messages, extract tasks and deadlines, and generate AI suggested replies.
 
+This project is the private work of Linh Rath Henry and must not be cloned, copied, or redistributed without permission.
+
 The safety boundary is important: InboxPilot does not automatically send emails. AI replies are shown as AI suggested replies so the user can review, edit, copy, or delete them.
 
 ## Tech Stack
@@ -18,8 +20,6 @@ The safety boundary is important: InboxPilot does not automatically send emails.
 
 ```text
 .
-├── .kiro/
-│   └── steering/             # Kiro AI project context
 ├── inboxpilot/
 │   ├── client/
 │   │   └── src/
@@ -231,7 +231,6 @@ Render free instances spin down after 15 minutes of inactivity. First request af
 - Put frontend code under `inboxpilot/client`.
 - Put backend code under `inboxpilot/server`.
 - Keep integration logic inside `server/services` so controllers stay simple.
-- Update `.kiro/steering/project-context.md` when major architecture decisions change.
 
 ### Email text extraction
 
