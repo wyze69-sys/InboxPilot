@@ -6,14 +6,14 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "test": "node --test test/gmail-text.test.js test/summary-service.test.js test/task-service.test.js"
+    "test": "node --test test/gmail-text.test.js test/summary-service.test.js test/task-service.test.js test/gemini-service.test.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
+    "@google/genai": "^3.6.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",

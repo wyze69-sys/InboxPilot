@@ -150,7 +150,7 @@ This setup uses Vercel (frontend), Render (backend), and MongoDB Atlas (database
 | `GOOGLE_CALLBACK_URL` | `https://YOUR-RENDER-APP.onrender.com/api/auth/google/callback` |
 | `GMAIL_SCOPES` | `https://www.googleapis.com/auth/gmail.readonly` |
 | `GEMINI_API_KEY` | From Google AI Studio |
-| `GEMINI_MODEL` | `gemini-1.5-flash` |
+| `GEMINI_MODEL` | `gemini-2.5-flash` |
 | `TOKEN_ENCRYPTION_KEY` | A random 64-character hex string |
 | `CLIENT_URL` | `https://YOUR-VERCEL-APP.vercel.app` |
 

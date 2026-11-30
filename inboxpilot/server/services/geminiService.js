@@ -1,17 +1,181 @@
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+const { GoogleGenAI, Type } = require("@google/genai");
 
-const MODEL_NAME = process.env.GEMINI_MODEL || "gemini-1.5-flash";
+const DEFAULT_MODEL = "gemini-2.5-flash";
+const MAX_BODY_CHARS = 20000;
+const REQUEST_TIMEOUT_MS = 30000;
+const RETRY_DELAY_MS = 1000;
+const ALLOWED_SENTIMENTS = new Set(["positive", "negative", "neutral", "urgent"]);
+
+const SUMMARY_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    summary: { type: Type.STRING },
+    keyPoints: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    sentiment: {
+      type: Type.STRING,
+      format: "enum",
+      enum: ["positive", "negative", "neutral", "urgent"],
+    },
+  },
+  required: ["summary", "keyPoints", "sentiment"],
+};
+
+const TASKS_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    tasks: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          task: { type: Type.STRING },
+          deadline: { type: Type.STRING, nullable: true },
+          priority: { type: Type.STRING },
+        },
+        required: ["task", "deadline", "priority"],
+      },
+    },
+  },
+  required: ["tasks"],
+};
 
 /**
  * Initialize the Gemini client.
  */
-function getModel() {
+function getClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured.");
   }
-  const genAI = new GoogleGenerativeAI(apiKey);
-  return genAI.getGenerativeModel({ model: MODEL_NAME });
+  return new GoogleGenAI({ apiKey });
+}
+
+function getModelName() {
+  return process.env.GEMINI_MODEL || DEFAULT_MODEL;
+}
+
+/**
+ * Cap the email body length sent to the model.
+ */
+function truncateBody(body) {
+  if (typeof body !== "string") {
+    return "";
+  }
+  if (body.length <= MAX_BODY_CHARS) {
+    return body;
+  }
+  return body.slice(0, MAX_BODY_CHARS);
+}
+
+/**
+ * Run an async function with a timeout.
+ */
+function withTimeout(fn, ms) {
+  let timerId;
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = setTimeout(() => {
+      reject(new Error(`AI request timed out after ${ms}ms.`));
+    }, ms);
+  });
+
+  return Promise.race([Promise.resolve().then(() => fn()), timeoutPromise]).finally(() => {
+    clearTimeout(timerId);
+  });
+}
+
+/**
+ * Detect Gemini API rate-limit errors.
+ */
+function isRateLimitError(error) {
+  if (!error) return false;
+  if (error.status === 429) return true;
+  const message = typeof error.message === "string" ? error.message : "";
+  return message.includes("429") || message.includes("RESOURCE_EXHAUSTED");
+}
+
+function isTimeoutError(error) {
+  if (!error) return false;
+  const message = typeof error.message === "string" ? error.message : "";
+  return message.toLowerCase().includes("timed out");
+}
+
+/**
+ * Run fn(), retrying once after ~1s on rate-limit or timeout errors.
+ */
+async function withRetry(fn) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (!isRateLimitError(error) && !isTimeoutError(error)) {
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    return fn();
+  }
+}
+
+/**
+ * Validate parsed summary JSON against the expected shape.
+ */
+function validateSummaryResult(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Failed to parse AI response: summary result must be an object.");
+  }
+  if (typeof value.summary !== "string" || value.summary.trim().length === 0) {
+    throw new Error("Failed to parse AI response: summary must be a non-empty string.");
+  }
+  if (
+    !Array.isArray(value.keyPoints) ||
+    !value.keyPoints.every((point) => typeof point === "string")
+  ) {
+    throw new Error("Failed to parse AI response: keyPoints must be an array of strings.");
+  }
+  if (typeof value.sentiment !== "string" || !ALLOWED_SENTIMENTS.has(value.sentiment)) {
+    throw new Error("Failed to parse AI response: sentiment is invalid.");
+  }
+  return value;
+}
+
+/**
+ * Validate parsed task-extraction JSON against the expected shape.
+ */
+function validateTasksResult(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Failed to parse AI response: tasks result must be an object.");
+  }
+  if (!Array.isArray(value.tasks)) {
+    throw new Error("Failed to parse AI response: tasks must be an array.");
+  }
+
+  const normalizedTasks = value.tasks.map((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error("Failed to parse AI response: each task item must be an object.");
+    }
+    if (typeof item.task !== "string" || item.task.trim().length === 0) {
+      throw new Error("Failed to parse AI response: task must be a non-empty string.");
+    }
+
+    const deadline = item.deadline === undefined ? null : item.deadline;
+    if (deadline !== null && typeof deadline !== "string") {
+      throw new Error("Failed to parse AI response: deadline must be a string or null.");
+    }
+    if (typeof item.priority !== "string") {
+      throw new Error("Failed to parse AI response: priority must be a string.");
+    }
+
+    return {
+      ...item,
+      deadline,
+    };
+  });
+
+  return {
+    ...value,
+    tasks: normalizedTasks,
+  };
 }
 
 /**
@@ -19,7 +183,8 @@ function getModel() {
  * Returns structured JSON: { summary, keyPoints, sentiment }
  */
 async function summarizeEmail(emailBody, subject) {
-  const model = getModel();
+  const ai = getClient();
+  const cappedBody = truncateBody(emailBody);
 
   const prompt = `You are an email summarization assistant. Summarize the following email concisely.
 
@@ -32,7 +197,7 @@ Rules:
 Email Subject: ${subject || "(no subject)"}
 
 Email Body:
-${emailBody}
+${cappedBody}
 
 Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
 {
@@ -41,9 +206,22 @@ Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
   "sentiment": "positive|negative|neutral|urgent"
 }`;
 
-  const result = await model.generateContent(prompt);
-  const text = result.response.text().trim();
-  return parseJSON(text);
+  const response = await withRetry(() =>
+    withTimeout(
+      () =>
+        ai.models.generateContent({
+          model: getModelName(),
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: SUMMARY_SCHEMA,
+          },
+        }),
+      REQUEST_TIMEOUT_MS
+    )
+  );
+  const text = (response.text || "").trim();
+  return validateSummaryResult(parseJSON(text));
 }
 
 /**
@@ -51,7 +229,8 @@ Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
  * Returns structured JSON: { tasks: [{ task, deadline, priority }] }
  */
 async function extractTasks(emailBody, subject) {
-  const model = getModel();
+  const ai = getClient();
+  const cappedBody = truncateBody(emailBody);
 
   const prompt = `You are a task extraction assistant. Extract actionable tasks from the following email.
 
@@ -65,7 +244,7 @@ Rules:
 Email Subject: ${subject || "(no subject)"}
 
 Email Body:
-${emailBody}
+${cappedBody}
 
 Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
 {
@@ -78,9 +257,22 @@ Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
   ]
 }`;
 
-  const result = await model.generateContent(prompt);
-  const text = result.response.text().trim();
-  return parseJSON(text);
+  const response = await withRetry(() =>
+    withTimeout(
+      () =>
+        ai.models.generateContent({
+          model: getModelName(),
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: TASKS_SCHEMA,
+          },
+        }),
+      REQUEST_TIMEOUT_MS
+    )
+  );
+  const text = (response.text || "").trim();
+  return validateTasksResult(parseJSON(text));
 }
 
 /**
@@ -88,7 +280,8 @@ Respond ONLY with valid JSON in this exact format (no markdown, no code fences):
  * Returns plain text reply suggestion. User must review before using.
  */
 async function suggestReply(emailBody, subject, senderName) {
-  const model = getModel();
+  const ai = getClient();
+  const cappedBody = truncateBody(emailBody);
 
   const prompt = `You are an email reply assistant. Generate a professional, helpful reply suggestion for the following email.
 
@@ -104,12 +297,21 @@ Original Email From: ${senderName || "the sender"}
 Original Subject: ${subject || "(no subject)"}
 
 Original Email Body:
-${emailBody}
+${cappedBody}
 
 Write ONLY the suggested reply text (plain text, no JSON, no markdown formatting):`;
 
-  const result = await model.generateContent(prompt);
-  return result.response.text().trim();
+  const response = await withRetry(() =>
+    withTimeout(
+      () =>
+        ai.models.generateContent({
+          model: getModelName(),
+          contents: prompt,
+        }),
+      REQUEST_TIMEOUT_MS
+    )
+  );
+  return (response.text || "").trim();
 }
 
 /**
@@ -135,4 +337,15 @@ function parseJSON(text) {
   }
 }
 
-module.exports = { summarizeEmail, extractTasks, suggestReply };
+module.exports = {
+  summarizeEmail,
+  extractTasks,
+  suggestReply,
+  parseJSON,
+  validateSummaryResult,
+  validateTasksResult,
+  truncateBody,
+  withRetry,
+  withTimeout,
+  isRateLimitError,
+};
