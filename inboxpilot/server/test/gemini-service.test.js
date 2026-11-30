@@ -2,6 +2,7 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
+  buildClientOptions,
   parseJSON,
   validateSummaryResult,
   validateTasksResult,
@@ -130,5 +131,11 @@ describe("geminiService helpers", () => {
       () => withTimeout(() => new Promise(() => {}), 10),
       /timed out/i
     );
+  });
+
+  it("buildClientOptions configures apiKey and v1beta apiVersion", () => {
+    const options = buildClientOptions("test-key");
+    assert.equal(options.apiKey, "test-key");
+    assert.equal(options.httpOptions.apiVersion, "v1beta");
   });
 });

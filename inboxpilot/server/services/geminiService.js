@@ -43,6 +43,13 @@ const TASKS_SCHEMA = {
 };
 
 /**
+ * Build options for the Gemini client configured to use the v1beta API.
+ */
+function buildClientOptions(apiKey) {
+  return { apiKey, httpOptions: { apiVersion: "v1beta" } };
+}
+
+/**
  * Initialize the Gemini client.
  */
 function getClient() {
@@ -50,7 +57,7 @@ function getClient() {
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured.");
   }
-  return new GoogleGenAI({ apiKey });
+  return new GoogleGenAI(buildClientOptions(apiKey));
 }
 
 function getModelName() {
@@ -341,6 +348,7 @@ module.exports = {
   summarizeEmail,
   extractTasks,
   suggestReply,
+  buildClientOptions,
   parseJSON,
   validateSummaryResult,
   validateTasksResult,
